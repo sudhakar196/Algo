@@ -1,0 +1,37 @@
+- strategy_number : SHIFT+1
+  algo_active : True
+  index_name : 'SENSEX'
+  trade_lot_size : 2
+  strategy_name : 'STRADDLESHIFT'
+  premium_at : 0
+  staddle_sell_number : 7
+  straddle_shift_gap : 1
+  trade_stop_loss: 0
+  trade_start_time : '00:06:00'
+  trade_end_time : '19:26:00'
+  trade_reentry : 10
+  stop_loss_per_lot : 100000
+  buy_hedge : True
+  buy_hedge_at: 2
+  min_hedge_gap : 100
+  option_chain_count : 25
+
+- strategy_number : SHIFT+2
+  algo_active : True
+  index_name : 'SENSEX'
+  trade_lot_size : 2
+  strategy_name : 'STRADDLESHIFT'
+  premium_at : 0
+  staddle_sell_number : 7
+  straddle_shift_gap : 2
+  trade_stop_loss: 0
+  trade_start_time : '00:06:00'
+  trade_end_time : '19:26:00'
+  trade_reentry : 10
+  stop_loss_per_lot : 100000
+  buy_hedge : True
+  buy_hedge_at: 2
+  min_hedge_gap : 100
+  option_chain_count : 25
+
+

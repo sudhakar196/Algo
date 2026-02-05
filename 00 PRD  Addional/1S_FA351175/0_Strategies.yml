@@ -1,0 +1,16 @@
+- strategy_number : 71+1
+  algo_active : True
+  index_name : 'SENSEX'
+  trade_lot_size : 2
+  strategy_name : '7STRADDLE'
+  sell_premium_at : 0
+  pe_ce_gap: 100
+  trade_stop_loss: 0
+  trade_start_time : '09:17:00'
+  trade_end_time : '15:24:00'
+  trade_reentry : 10
+  stop_loss_per_lot : 100000
+  buy_hedge : True
+  buy_hedge_at: 8
+  min_hedge_gap : 100
+  option_chain_count : 25
