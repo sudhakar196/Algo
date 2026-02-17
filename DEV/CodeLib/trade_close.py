@@ -63,7 +63,8 @@ def check_and_update_trade_to_closed(row):
         return False
 
 
-def _build_orders(api, orders, strategy_name, trade_count, id_prefix, price_multiplier):
+def _build_orders(row, orders, strategy_name, trade_count, id_prefix, price_multiplier):
+    api = row.get('api')
     out = []
     for i, src in enumerate(orders):
         o = src.copy()
@@ -113,7 +114,7 @@ def _calculate_final_pnl(closed_orders):
                 print_error(f"Invalid final_prc or qty in order: {final_prc}, {qty}")
     return total
 
-def trade_close(api, row: Dict[str, Any]) -> None:
+def trade_close(row: Dict[str, Any]) -> None:
     strategy_name = row.get('strategy_name')
     if not strategy_name:
         raise ValueError("Strategy name is required in row data")
@@ -133,6 +134,7 @@ def trade_close(api, row: Dict[str, Any]) -> None:
     trade_count = int(row.get('trade_count', 0)) + 1
 
     try:
+        api = row.get('api')
         # Cancel stoploss and re-entry orders
         all_cancel_orders = stoploss_order_ce + stoploss_order_pe + rentry_order_ce + rentry_order_pe
         if all_cancel_orders:
@@ -146,8 +148,8 @@ def trade_close(api, row: Dict[str, Any]) -> None:
 
         # Build buy orders to close short positions
         buy_orders = []
-        buy_orders.extend(_build_orders(api, main_orders_ce, strategy_name, trade_count, 'BCE', 1.25))
-        buy_orders.extend(_build_orders(api, main_orders_pe, strategy_name, trade_count, 'BPE', 1.25))
+        buy_orders.extend(_build_orders(row, main_orders_ce, strategy_name, trade_count, 'BCE', 1.25))
+        buy_orders.extend(_build_orders(row, main_orders_pe, strategy_name, trade_count, 'BPE', 1.25))
 
         executed_buy_orders = []
         if buy_orders:
@@ -157,8 +159,8 @@ def trade_close(api, row: Dict[str, Any]) -> None:
 
         # Build sell orders to close long positions
         sell_orders = []
-        sell_orders.extend(_build_orders(api, hedge_orders, strategy_name, trade_count, 'SBUY', 0.75))
-        sell_orders.extend(_build_orders(api, main_buy_orders, strategy_name, trade_count, 'SBUY', 0.75))
+        sell_orders.extend(_build_orders(row, hedge_orders, strategy_name, trade_count, 'SBUY', 0.75))
+        sell_orders.extend(_build_orders(row, main_buy_orders, strategy_name, trade_count, 'SBUY', 0.75))
 
         executed_sell_orders = []
         if sell_orders:
@@ -193,7 +195,7 @@ def trade_close(api, row: Dict[str, Any]) -> None:
         print_line()
 
         # Calculate total PnL
-        print_info("Step 5: Calculating total PnL...")
+        # print_info("Step 5: Calculating total PnL...")
         final_pnl = _calculate_final_pnl(closed_order_ce + closed_order_pe)
 
         row['pnl_realized'] = 0
@@ -201,8 +203,8 @@ def trade_close(api, row: Dict[str, Any]) -> None:
         row['pnl_total'] = final_pnl
 
         total_pnl_str = print_pnl_amount(final_pnl)
-        print(f"{Fore.WHITE}Total PnL     : {total_pnl_str}{Style.RESET_ALL}")
         print_success(f"Strategy {strategy_name} closed successfully")
+        print(f"{Fore.WHITE}Total PnL     : {total_pnl_str}{Style.RESET_ALL}")
         print_star()
     except Exception as e:
         print_error(f"Error closing {strategy_name} strategy: {str(e)}")

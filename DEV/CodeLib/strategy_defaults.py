@@ -18,7 +18,6 @@ def reset_order_components(order: Dict[str, Any]) -> None:
         order: Order dictionary to reset components for
     """
     reset_components = [
-        'last_price',
         'remarks', 
         'lmt_price',
         'norenordno',

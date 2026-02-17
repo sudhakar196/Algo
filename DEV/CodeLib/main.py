@@ -1,78 +1,76 @@
-# Third-party libraries
-import yaml
 import os
+import sys
 import time
-from NorenRestApiPy.NorenApi import NorenApi
+import yaml
 from datetime import datetime, time as dt_time
+from NorenRestApiPy.NorenApi import NorenApi
+from CodeLib.constants import API_HOST, API_WEBSOCKET
+from colorama import init
 
 # Internal trading system modules
 from CodeLib.files import load_strategies, set_api_session
 from CodeLib.api_limits import show_limit
-from CodeLib.utility_print import print_highlight, print_line, print_space, print_star, print_warning, print_error, print_header
+from CodeLib.utility_print import print_header_star, print_highlight, print_line_space, print_warning, print_error
 from CodeLib.main_strategies import process_strategies
+from CodeLib.constants import LOGIN_DIR, SESSION_FILE
 
-from typing import Dict, Any, List
-
+# Initialize colorama for colored terminal output
+init(autoreset=True)
 
 class ApiClImp(NorenApi):
     
     def __init__(self):
         """Initialize API connection to Shoonya trading platform."""
         super().__init__(
-            host='https://api.shoonya.com/NorenWClientTP/',
-            websocket='wss://api.shoonya.com/NorenWSTP/'
+            host=API_HOST,
+            websocket=API_WEBSOCKET,
         )
         
-        # Load username from credentials
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        base_dir = os.path.dirname(base_dir)
-        cred_file = os.path.join(base_dir, '0Login', 'set_session.yml')
+        # Load credentials from caller directory's 0Login/set_session.yml
+        caller_script = sys.argv[0] if len(sys.argv) > 0 else ''
+        caller_dir = os.path.dirname(os.path.abspath(caller_script)) if caller_script else os.getcwd()
+        cred_file = os.path.join(caller_dir, LOGIN_DIR, SESSION_FILE)
+        
+        if not os.path.exists(cred_file):
+            raise FileNotFoundError(f"Could not find credentials file: {cred_file}")
+
         with open(cred_file, 'r') as f:
-            creds = yaml.safe_load(f)
-        self._user_name = creds['name']
-        self._user_id = creds['userid']
+            creds = yaml.safe_load(f) or {}
+        self._user_name = creds.get('name', '')
+        self._user_id = creds.get('userid', '')
     
     @property
     def username(self):
         """Get the username."""
-        user = self._user_name + "[" + self._user_id + "]"
-        return user
-
-
+        return f"{self._user_name}[{self._user_id}]"
 
 
 def main():
 
     try:
         # Display system header
-        print_header("AUTOMATED OPTIONS TRADING SYSTEM designed by Sudhakara Reddy sudhakar19.6@gmail.com")
-        print_star()
+        print_header_star(f"\t\t\tAUTOMATED OPTIONS TRADING SYSTEM designed by Sudhakara Reddy sudhakar19.6@gmail.com")
 
         # Initialize trading API
         api = ApiClImp()
         
         # Establish API session and verify connection
         set_api_session(api)
-        print_line()
-        print_space()
 
         # Get trading limits and account information
         show_limit(api)
-        print_line()
-        print_space()
 
         # Load trading strategies from configuration
-        strategies = load_strategies()
+        strategies = load_strategies(api)
         if not strategies:
             print_error("No strategies found. Please check your strategy configuration.")
             return
-        print_line()
-        print_space()         
-        #print_highlight("Press any Key to continue with strategies execution...")
-        #input()
+        print_line_space()
+        print_highlight("Press any Key to continue with strategies execution...")
+        input()
 
         # Wait until market start time 09:15:00
-        target_time = dt_time(0, 1, 0)
+        target_time = dt_time(0, 15, 0)
         now = datetime.now()
         target_datetime = datetime.combine(now.date(), target_time)
         if now < target_datetime:
@@ -89,4 +87,3 @@ def main():
     except Exception as e:
         print_error(f"Fatal error in trading system: {e}")
         raise
-

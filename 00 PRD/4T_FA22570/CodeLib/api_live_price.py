@@ -80,17 +80,24 @@ def index_live_price(api, index_name: str) -> int:
         raise
 
 
-def fetch_spot_price(api, index_name: str) -> int:
+def fetch_spot_price(row: Dict[str, Any]) -> int:
 
     #print_progress("Fetching spot price")
     start_time = time.time()
     
     try:
         # Validate index (should already be done in trade_start, but double-check)
+        api = row.get('api')
+        index_name = row.get('index_name')
+        if not api:
+            raise ValueError("API instance missing in row['api']")
+        if not index_name:
+            raise ValueError("Index name missing in row['index_name']")
+
         index_upper = index_name.upper()
         if index_upper not in SUPPORTED_INDICES:
             raise ValueError(f"Unsupported index: {index_name}")
-            
+
         exchange = SPOT_EXCHANGES[index_upper]
         symbol = SYMBOL_TOKENS[index_upper]
 
@@ -120,13 +127,15 @@ def fetch_spot_price(api, index_name: str) -> int:
             raise Exception(f"Invalid spot price format for {index_name}: {quotes['lp']}")
 
         elapsed_time = time.time() - start_time
+        row['spot_price'] = spot_price
+        row['exchange'] = SPOT_EXCHANGES[index_upper]
         print_success(f"{index_name} Spot Price: {Fore.GREEN}{spot_price}{Style.RESET_ALL}")
         return spot_price
         
     except ValueError:
         raise
     except Exception as e:
-        print_error(f"Error fetching spot price for {index_name}: {str(e)}")
+        print_error(f"Error fetching spot price for {row.get('index_name', 'unknown')}: {str(e)}")
         raise
 
 def live_option_quote(api, item: Dict) -> Dict:

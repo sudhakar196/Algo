@@ -84,7 +84,7 @@ def show_limit(api, display=0):
                 f"Used: {print_amount_indian_style(margin_used)}",
                 f"Used%: {raw_margin_used_pct:.1f}%",
                 f"Trading Cost: {print_amount_indian_style(brokerage)}",
-                f"User: {api.username}",
+                f"{api.username}",
             ]
             
             print(Fore.YELLOW + " | ".join(values) + Style.RESET_ALL)

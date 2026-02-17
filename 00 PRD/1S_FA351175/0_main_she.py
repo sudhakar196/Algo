@@ -1,15 +1,15 @@
-# Third-party libraries
-from colorama import init
 
-# Internal trading system modules
-from CodeLib.utility_print import clear_terminal
+import os, sys
+# Ensure parent folder is on sys.path so sibling `CodeLib` package is importable
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from CodeLib.main import main
-
-# Initialize colorama for colored terminal output
-init(autoreset=True)
-
 if __name__ == '__main__':
     # Clear terminal screen
-    clear_terminal()
-    
+    os.system('cls')
+    # Run the main function
     main()
+
+
+
+
+

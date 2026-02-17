@@ -10,12 +10,16 @@ from typing import Any, Dict, List
 from colorama import Fore, Style
 from .utility_functions import safe_to_float, safe_to_int
 from .utility_print import (
+    print_closed_strategies,
+    print_mw,
     print_star,
     print_line,
     print_success,
     print_error,
     print_progress,
     print_warning,
+    print_pnl_amount,
+    format_pnl_indian_style,
     print_pnl_amount
 )
     
@@ -273,7 +277,7 @@ def calculate_strategy_unrealized_pnl(row: Dict, live_prices: Dict[str, float]) 
 
     return live_orders_amount
 
-def calculate_and_display_pnl(api, active_strategies: list, closed_strategies: list):
+def calculate_and_display_pnl(active_strategies: list, closed_strategies: list):
     """
     Calculate and display comprehensive PnL for all strategies.
     
@@ -293,7 +297,8 @@ def calculate_and_display_pnl(api, active_strategies: list, closed_strategies: l
         return
 
     print_star()
-    print_progress(f"\t\t\t\t ... Calculating Portfolio PnL ...")
+    print_mw("Calculating Portfolio PnL... Please wait...")
+
     start_time = time.time()
 
     # Sum realized PnL from closed strategies (safe, concise)
@@ -306,6 +311,11 @@ def calculate_and_display_pnl(api, active_strategies: list, closed_strategies: l
 
     total_orders_amount = 0.0
     total_open_orders_amount = 0.0
+
+    # Determine API from strategies (assumes strategies have 'api' set)
+    api = None
+    if active_strategies:
+        api = next((s.get('api') for s in active_strategies if s.get('api')), None)
 
     # Prepare live prices once for all active strategies
     live_prices = {}
@@ -334,31 +344,20 @@ def calculate_and_display_pnl(api, active_strategies: list, closed_strategies: l
 
     # Prepare display
     elapsed_time = time.time() - start_time
+    print_progress("Portfolio PnL calculated", elapsed_time)
     current_time_str = time.strftime("%H:%M:%S", time.localtime())
 
     if active_strategies:
         print_line()
         print(f"{Fore.CYAN}📋 Individual active strategies PnL at {current_time_str}{Style.RESET_ALL}")
         print_star()
-
-        for strategy in active_strategies:
-            try:
-                strategy_num = strategy.get('strategy_number')
-                strategy_name = strategy.get('strategy_name')
-                strategy_total = safe_to_float(strategy.get('pnl_total', 0.0))
-
-                total_str = print_pnl_amount(strategy_total)
-                print(f"{Fore.YELLOW}{strategy_num} \t\t | {strategy_name} \t\t | {Style.RESET_ALL} \t\t | " , f"{total_str}")
-            except Exception as e:
-                strategy_num = strategy.get('strategy_number', 'Unknown')
-                print_warning(f"Error displaying PnL for strategy {strategy_num}: {e}")
+        print_closed_strategies(active_strategies)
 
     # Portfolio summary
-    print_line()
-    print(f"{Fore.CYAN}📊 PORTFOLIO PnL SUMMARY at {current_time_str}{Style.RESET_ALL}")
-    print_line()
+    # print_line()
+    # print(f"{Fore.CYAN}📊 PORTFOLIO PnL SUMMARY at {current_time_str}{Style.RESET_ALL}")
+    #print_line()
 
-    total_pnl_str = print_pnl_amount(total_pnl)
-    print(f"{Fore.WHITE}Total PnL     : {total_pnl_str}")
-    print_progress("Portfolio PnL calculated", elapsed_time)
+    total_pnl_str = format_pnl_indian_style(total_pnl)
+    print(f"{Fore.LIGHTWHITE_EX} Total PnL     : {total_pnl_str}")
     print_star()

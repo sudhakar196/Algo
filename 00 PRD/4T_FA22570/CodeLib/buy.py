@@ -7,7 +7,7 @@ from .constants import SPOT_EXCHANGES
 from .option_chain import fetch_option_chain
 from .order_common import prepare_hedge_orders, update_order_details
 from .straddleshift import _execute_orders_and_update_status
-from .strategy_common import _calculate_trade_quantities, fetch_lot_size_info
+from .strategy_common import calculate_trade_quantities, fetch_lot_size_info
 from .utility_functions import round_to_nearest_strike
 from .utility_print import print_amount_indian_style, print_error, print_info, print_line, print_star, print_strategy, print_success
 from .utility_functions import safe_to_float, safe_to_int
@@ -22,29 +22,17 @@ def buy_start(api, row: Dict[str, Any]) -> None:
     trade_lot_size = row.get('trade_lot_size')
     buy_premium = row.get('premium_at')
     print_line()     
-    print_strategy(f"{strategy_num} | {strategy_name} | {index_name} | Lots : {trade_lot_size} | Buy Premium : {buy_premium}" )
+    print_strategy(row)
     
 
-    spot_price = fetch_spot_price(api, index_name)
-    row['spot_price'] = spot_price
-    row['exchange'] = SPOT_EXCHANGES[index_name.upper()]
-    straddle_strike = round_to_nearest_strike(index_name, spot_price)
-    row['straddle_strike'] = straddle_strike
+    spot_price = fetch_spot_price(row)
+    round_to_nearest_strike(row)
 
-    lot_info = fetch_lot_size_info(api, index_name, straddle_strike, 'CE')
-    lot_size = lot_info['lot_size']
-    freeze_quantity = lot_info['freeze_quantity']
-    quantities = _calculate_trade_quantities(trade_lot_size, lot_size, freeze_quantity)
-        
-        # Update row with lot information
-    row.update({
-        'onelot_quantity': quantities['onelot_quantity'],
-        'split_quantity': quantities['split_quantity'],
-        'total_quantity': quantities['total_quantity'],
-        'chain_token': lot_info['symbol'],
-        'exchange_fno': lot_info['exchange'],
-        'close_today' : lot_info['close_today']
-        })
+    row['option_type'] = 'CE'
+    lot_info = fetch_lot_size_info(row)
+    
+    # Calculate quantities (now accepts `row` and updates it)
+    calculate_trade_quantities(row)
     
     row['buy_hedge_at'] = buy_premium
     fetch_option_chain(api, row)

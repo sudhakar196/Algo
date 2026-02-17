@@ -1,7 +1,7 @@
 from NorenRestApiPy.NorenApi import NorenApi, position
 import time
 import concurrent.futures
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Callable
 from .utility_print import print_info, print_error, print_success, print_warning
 
 MAX_WORKERS = 10
@@ -25,21 +25,61 @@ def place_single_order(api, order: Dict[str, Any], order_type: str) -> Dict[str,
         return {'stat': 'Not_Ok', 'emsg': str(e)}
 
 
-def execute_basket_orders(api, orders: List[Dict[str, Any]], order_type: str) -> List[Dict[str, Any]]:
+def place_single_sl_order(api, order: Dict[str, Any], order_type: str) -> Dict[str, Any]:
+    try:
+        return api.place_order(
+            buy_or_sell=order_type,
+            product_type="M",
+            exchange=order.get("exchange"),
+            tradingsymbol=order.get("symbol"),
+            quantity=str(order.get("qty")),
+            discloseqty=0,
+            price_type="'SL-LMT",
+            price=str(order.get("lmt_price")),
+            trigger_price=str(order.get("trigger_price")),
+            retention="DAY",
+            remarks=order.get("remarks")
+        )
+    except Exception as e:
+        return {'stat': 'Not_Ok', 'emsg': str(e)}
+
+
+def sort_orders_by_strike_and_type(orders: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Sort orders by strike price and option type."""
+    return sorted(orders, key=lambda x: (x.get('strike_price', 0), x.get('option_type', '')))
+
+
+def process_order_result(original_order: Dict[str, Any], result: Dict[str, Any], action: str) -> Dict[str, Any]:
+    """Process API result and enhance order with status information."""
+    enhanced_order = original_order.copy()
+    
+    if result and result.get('stat') == 'Ok':
+        enhanced_order['norenordno'] = result.get('norenordno', 'N/A')
+        enhanced_order['order_status'] = 'Success'
+    else:
+        enhanced_order['norenordno'] = None
+        enhanced_order['order_status'] = 'Failed'
+        enhanced_order['error_message'] = result.get('emsg', 'Unknown error') if result else 'No response'
+        print_error(f"{action} order failed: {result}")
+    
+    return enhanced_order
+
+
+def execute_concurrent_orders(api, orders: List[Dict[str, Any]], order_type: str, 
+                             order_func: Callable, action_verb: str) -> List[Dict[str, Any]]:
+    """Execute orders concurrently with unified processing logic."""
     if not orders:
         return []
     
     action = "buy" if order_type == "B" else "sell"
-    print_info(f"Executing {len(orders)} {action} orders...")
+    print_info(f"Executing {len(orders)} {action} {action_verb} orders...")
     
     enhanced_orders = []
-    successful_orders = 0
-    failed_orders = 0
     
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             future_to_order = {
-                executor.submit(place_single_order, api, order, order_type): order 
+                executor.submit(order_func, api, order, order_type): order 
                 for order in orders
             }
             
@@ -47,23 +87,10 @@ def execute_basket_orders(api, orders: List[Dict[str, Any]], order_type: str) ->
                 original_order = future_to_order[future]
                 try:
                     result = future.result()
-                    enhanced_order = original_order.copy()
-                    
-                    if result and result.get('stat') == 'Ok':
-                        successful_orders += 1
-                        enhanced_order['norenordno'] = result.get('norenordno', 'N/A')
-                        enhanced_order['order_status'] = 'Success'
-                    else:
-                        failed_orders += 1
-                        enhanced_order['norenordno'] = None
-                        enhanced_order['order_status'] = 'Failed'
-                        enhanced_order['error_message'] = result.get('emsg', 'Unknown error') if result else 'No response'
-                        print_error(f"{action} order failed: {result}")
-                    
+                    enhanced_order = process_order_result(original_order, result, action)
                     enhanced_orders.append(enhanced_order)
                         
                 except Exception as exc:
-                    failed_orders += 1
                     enhanced_order = original_order.copy()
                     enhanced_order['norenordno'] = None
                     enhanced_order['order_status'] = 'Exception'
@@ -71,9 +98,7 @@ def execute_basket_orders(api, orders: List[Dict[str, Any]], order_type: str) ->
                     enhanced_orders.append(enhanced_order)
                     print_error(f"{action} order exception: {exc}")
         
-        # print_info(f"{action} summary - Success: {successful_orders}, Failed: {failed_orders}")
-        enhanced_orders.sort(key=lambda x: x.get('option_type'))
-        enhanced_orders.sort(key=lambda x: x.get('strike_price'))
+        enhanced_orders = sort_orders_by_strike_and_type(enhanced_orders)
         time.sleep(1)
         return enhanced_orders
         
@@ -82,87 +107,27 @@ def execute_basket_orders(api, orders: List[Dict[str, Any]], order_type: str) ->
         return []
 
 
+def execute_basket_orders(api, orders: List[Dict[str, Any]], order_type: str) -> List[Dict[str, Any]]:
+    return execute_concurrent_orders(api, orders, order_type, place_single_order, "")
+
 def execute_basket_buy_orders(api, orders: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return execute_basket_orders(api, orders, "B")
-
 
 def execute_basket_sell_orders(api, orders: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return execute_basket_orders(api, orders, "S")
 
+def execute_basket_sl_orders(api, orders: List[Dict[str, Any]], order_type: str) -> List[Dict[str, Any]]:
+    return execute_concurrent_orders(api, orders, order_type, place_single_sl_order, "SL")
 
-def display_span_results(result: Dict[str, Any]) -> None:
-    span_margin = result.get('span')
-    exposure_margin = result.get('expo')
-    print_info(f"Span Required: ₹{span_margin}")
-    print_info(f"Exposure Margin: ₹{exposure_margin}")
+def execute_basket_sl_buy_orders(api, orders: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return execute_basket_sl_orders(api, orders, "B")
+
+def execute_basket_sl_sell_orders(api, orders: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return execute_basket_sl_orders(api, orders, "S")
 
 
-def calculate_span_from_orders(api, buy_orders: List[Dict[str, Any]], sell_orders: List[Dict[str, Any]], row: Dict[str, Any]) -> Dict[str, Any]:
-    buy_orders = buy_orders or []
-    sell_orders = sell_orders or []
-    
-    if not buy_orders and not sell_orders:
-        return {'stat': 'Not_Ok', 'emsg': 'No orders provided'}
-    
-    positionlist = []
-    
-    for buy_order in buy_orders:
-        try:
-            pos = position()
-            pos.prd = 'H' 
-            pos.exch = buy_order.get('exchange')
-            pos.instname = buy_order.get('instruments')
-            pos.symname = buy_order.get('symbolName')
-            pos.exd = buy_order.get('expiry_date')
-            pos.optt = buy_order.get('option_type')
-            pos.strprc = str(int(buy_order.get('strike_price')))
-            pos.buyqty = str(buy_order.get('qty'))
-            pos.sellqty = '0'
-            pos.netqty = pos.buyqty
-            positionlist.append(pos)
-        except Exception as e:
-            print_error(f"Error processing buy order: {e}")
-    
-    for sell_order in sell_orders:
-        try:
-            pos = position()
-            pos.prd = 'H' 
-            pos.exch = sell_order.get('exchange')
-            pos.instname = sell_order.get('instruments')
-            pos.symname = sell_order.get('symbolName')
-            pos.exd = sell_order.get('expiry_date')
-            pos.optt = sell_order.get('option_type')
-            pos.strprc = str(int(sell_order.get('strike_price')))
-            pos.buyqty = '0'
-            pos.sellqty = str(sell_order.get('qty'))
-            pos.netqty = str(sell_order.get('qty') * -1)
-            positionlist.append(pos)
-        except Exception as e:
-            print_error(f"Error processing sell order: {e}")
-    
-    if not positionlist:
-        return {'stat': 'Not_Ok', 'emsg': 'No valid positions created'}
-    
-    try:
-        result = api.span_calculator(api._NorenApi__accountid, positionlist)
-        
-        if result and result.get('stat') == 'Ok':
-            display_span_results(result)
-            return {
-                'stat': 'Ok',
-                'span_margin': result.get('span', 0),
-                'exposure_margin': result.get('expsn', 0), 
-                'total_margin': result.get('totmrg', 0),
-                'span_details': result
-            }
-        
-        return result or {'stat': 'Not_Ok', 'emsg': 'API returned None'}
-        
-    except Exception as api_error:
-        print_error(f"Span calculator API error: {api_error}")
-        return {'stat': 'Not_Ok', 'emsg': str(api_error)}
-
-def split_single_order(order: Dict[str, Any], split_quantity: int, order_index: int) -> List[Dict[str, Any]]:
+def split_single_order(order: Dict[str, Any], split_quantity: int) -> List[Dict[str, Any]]:
+    """Split a single order into multiple orders based on quantity limit."""
     total_qty = order.get('qty', 0)
     
     if total_qty <= split_quantity:
@@ -191,16 +156,17 @@ def split_single_order(order: Dict[str, Any], split_quantity: int, order_index: 
 
 
 def split_orders_by_quantity(orders: List[Dict[str, Any]], split_quantity: int) -> List[Dict[str, Any]]:
+    """Split multiple orders by quantity, maintaining original order structure."""
     if not orders or not split_quantity or split_quantity <= 0:
         return orders
     
     split_orders = []
-    for i, order in enumerate(orders, 1):
+    for order in orders:
         try:
-            order_splits = split_single_order(order, split_quantity, i)
+            order_splits = split_single_order(order, split_quantity)
             split_orders.extend(order_splits)
         except Exception as e:
-            print_error(f"Error splitting order {i}: {e}")
+            print_error(f"Error splitting order: {e}")
             split_orders.append(order.copy())
     
     if len(split_orders) != len(orders):
@@ -301,8 +267,7 @@ def cancel_basket_orders(api, orders: List[Dict[str, Any]]) -> List[Dict[str, An
         all_orders = cancelled_orders + invalid_orders
         
         print_info(f"Cancellation summary - Success: {successful_cancellations}, Failed: {failed_cancellations}")
-        all_orders.sort(key=lambda x: x.get('option_type', ''))
-        all_orders.sort(key=lambda x: x.get('strike_price', 0))
+        all_orders = sort_orders_by_strike_and_type(all_orders)
         
         return all_orders
         
@@ -312,15 +277,13 @@ def cancel_basket_orders(api, orders: List[Dict[str, Any]]) -> List[Dict[str, An
 
 
 def update_orders_status(api, orders: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Update status of multiple orders concurrently."""
     if not orders:
         return []
     
-    # print_info(f"Updating status for {len(orders)} orders...")
     time.sleep(2)  # Wait for 2 seconds to ensure orders are processed
     
     updated_orders = []
-    successful_updates = 0
-    failed_updates = 0
     
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
@@ -333,22 +296,13 @@ def update_orders_status(api, orders: List[Dict[str, Any]]) -> List[Dict[str, An
                 original_order = future_to_order[future]
                 try:
                     updated_order = future.result()
-                    
-                    if updated_order.get('history_error') is None:
-                        successful_updates += 1
-                    else:
-                        failed_updates += 1
-                    
                     updated_orders.append(updated_order)
                         
                 except Exception as exc:
-                    failed_updates += 1
                     error_order = {**original_order, 'final_status': 'Exception'}
                     updated_orders.append(error_order)
         
-        # print_info(f"Status update - Success: {successful_updates}, Failed: {failed_updates}")
-        updated_orders.sort(key=lambda x: x.get('option_type'))
-        updated_orders.sort(key=lambda x: x.get('strike_price'))
+        updated_orders = sort_orders_by_strike_and_type(updated_orders)
         
         # Print order status after concurrent execution is complete
         for updated_order in updated_orders:
@@ -359,6 +313,7 @@ def update_orders_status(api, orders: List[Dict[str, Any]]) -> List[Dict[str, An
             final_prc = updated_order.get('final_prc', 0)
             final_rejreason = updated_order.get('final_rejreason')
             transaction_type = updated_order.get('transaction_type')
+            
             if final_status == "COMPLETE":
                 print_success(f"Order {order_id} - {symbol}, B/S: {transaction_type}, Qty: {quantity}, price: {final_prc}")
             else:

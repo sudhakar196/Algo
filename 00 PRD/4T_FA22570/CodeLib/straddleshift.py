@@ -4,7 +4,7 @@ from typing import Dict, Any, List
 from .api_limits import show_limit
 from .constants import SPOT_EXCHANGES
 from .option_chain import fetch_option_chain
-from .strategy_common import _calculate_trade_quantities, _validate_trade_parameters, fetch_lot_size_info
+from .strategy_common import calculate_trade_quantities, validate_trade_parameters, fetch_lot_size_info
 from .utility_functions import round_to_nearest_strike
 
 from .api_live_price import fetch_spot_price, index_live_price, live_option_quote
@@ -20,7 +20,7 @@ def straddleshift_start(api, row: Dict[str, Any]) -> None:
     try:
 
         # Validate required parameters
-        _validate_trade_parameters(row)
+        validate_trade_parameters(row)
 
         before_trade = show_limit(api, display=2)
 
@@ -37,35 +37,22 @@ def straddleshift_start(api, row: Dict[str, Any]) -> None:
         strategy_display_name = f"{straddle_count}-straddle"
 
         print_line()     
-        print_strategy(f"{strategy_num} | {strategy_name} | {index_name} | Lots : {trade_lot_size} | straddle count: {straddle_count}" )
+        print_strategy(row)
         
         # Step 1: Fetch spot price
-        spot_price = fetch_spot_price(api, index_name)
-        row['spot_price'] = spot_price
-        row['exchange'] = SPOT_EXCHANGES[index_name.upper()]
+        spot_price = fetch_spot_price(row)
         
         # Step 2: Calculate straddle strike price
         # print_header(" STEP 2: CALCULATING STRADDLE STRIKE PRICE ")
-        straddle_strike = round_to_nearest_strike(index_name, spot_price)
-        row['straddle_strike'] = straddle_strike
-        row['middle_strike'] = straddle_strike
+        round_to_nearest_strike(row)
         
-        # Step 3: Fetch lot size information
+        # Step 3: Fetch lot size information (now accepts `row` and updates it)
         #print_header(" STEP 3: FETCHING LOT SIZE INFORMATION ")
-        lot_info = fetch_lot_size_info(api, index_name, straddle_strike, 'CE')
+        row['option_type'] = 'CE'
+        lot_info = fetch_lot_size_info(row)
        
-        # Calculate quantities
-        quantities = _calculate_trade_quantities(trade_lot_size, lot_info['lot_size'], lot_info['freeze_quantity'])
-        
-        # Update row with lot information
-        row.update({
-            'onelot_quantity': quantities['onelot_quantity'],
-            'split_quantity': quantities['split_quantity'],
-            'total_quantity': quantities['total_quantity'],
-            'chain_token': lot_info['symbol'],
-            'exchange_fno': lot_info['exchange'],
-            'close_today' : lot_info['close_today']
-        })
+        # Calculate quantities (now accepts `row` and updates it)
+        calculate_trade_quantities(row)
        
         # print_highlight("Trading Summary:")
         # print_data("  One Lot Quantity", quantities['onelot_quantity'], Fore.GREEN)

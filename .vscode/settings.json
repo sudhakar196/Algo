@@ -3,5 +3,5 @@
     "python-envs.pythonProjects": [],
     "terminal.integrated.confirmOnKill": "always",
     "terminal.integrated.confirmOnExit": "always",
-    "terminal.integrated.tabs.title": "${process}${separator}${cwdFolder}${separator}${sequence}"
+    "terminal.integrated.tabs.title": "${process}${separator}${cwdFolder}${separator}${sequence}",
 }

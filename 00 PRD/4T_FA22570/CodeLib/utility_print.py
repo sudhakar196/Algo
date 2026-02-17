@@ -110,9 +110,25 @@ def print_strategies(strategies):
     print(Fore.CYAN + "="*120 + Style.RESET_ALL)
 
 
-def print_strategy(strategy_name: str):
+def print_strategy(row: Dict[str, Any]):
     """Print strategy execution message."""
-    print(f"{Back.MAGENTA}{Fore.WHITE} Executing Strategy : {strategy_name.upper()} {Style.RESET_ALL}")
+    from typing import Dict, Any
+    strategy_num = row.get('strategy_number')
+    strategy_name = row.get('strategy_name')
+    index_name = row.get('index_name')
+    trade_lot_size = row.get('trade_lot_size')
+    straddle_count = row.get('straddle_count')
+    buy_premium = row.get('premium_at')
+    
+    # Construct message based on available fields
+    msg_parts = [f"{strategy_num}", f"{strategy_name}", f"{index_name}", f"Lots : {trade_lot_size}"]
+    if straddle_count:
+        msg_parts.append(f"straddle count: {straddle_count}")
+    if buy_premium:
+        msg_parts.append(f"Buy Premium : {buy_premium}")
+    
+    message = " | ".join(msg_parts)
+    print(f"{Back.MAGENTA}{Fore.WHITE} Executing Strategy : {message.upper()} {Style.RESET_ALL}")
 
 def print_line():
     """Print a separator line."""

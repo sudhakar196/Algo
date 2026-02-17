@@ -5,6 +5,21 @@ from .api_live_price import live_option_quote
 from .get_symbols import get_hedge_symbols
 from .utility_print import print_info, print_error
 
+def reset_order_components(order: Dict[str, Any]) -> Dict[str, Any]:
+
+    """Reset order components to default values"""
+    order.update({
+        "remarks": "",
+        "lmt_price": 0.0,
+        "norenordno": "",
+        "order_status": "",
+        "transaction_type": "",
+        "final_status": "",
+        "final_prc": 0.0,
+        "final_rejreason": ""
+    })
+    return order
+
 def create_order_price(last_price: float, multiplier: float) -> float:
     """
     Create order price with multiplier and specific rounding rules.
@@ -75,6 +90,9 @@ def prepare_hedge_orders(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     try:
         buy_pe, buy_ce = get_hedge_symbols(row)
         straddle_count = row.get('staddle_sell_number')
+        if not straddle_count or straddle_count < 1:
+            straddle_count = 1
+            
         hedge_qty = row.get('total_quantity') * straddle_count
         strategy_name = row.get('strategy_name')
         
@@ -90,4 +108,27 @@ def prepare_hedge_orders(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     except Exception as e:
         print_error(f"Error creating hedge orders: {e}")
         return []
+
+def prepare_sl_orders(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+    try:
+        buy_pe, buy_ce = get_hedge_symbols(row)
+        straddle_count = row.get('staddle_sell_number')
+        if not straddle_count or straddle_count < 1:
+            straddle_count = 1
+            
+        hedge_qty = row.get('total_quantity') * straddle_count
+        strategy_name = row.get('strategy_name')
+        
+        if not buy_pe or not buy_ce:
+            return []
+        
+        buy_pe = update_order_details(buy_pe, strategy_name, "HPE", hedge_qty, 1.3)
+        buy_ce = update_order_details(buy_ce, strategy_name, "HCE", hedge_qty, 1.3)
+
+        # print_info(f"Hedge - PE: {buy_pe.get('symbol')}, CE: {buy_ce.get('symbol')}, Qty: {hedge_qty}")
+        return [buy_pe, buy_ce]
+        
+    except Exception as e:
+        print_error(f"Error creating hedge orders: {e}")
+
 

@@ -43,24 +43,28 @@ def safe_to_int(value: Any, default: Optional[int] = None) -> Optional[int]:
         return default
 
 
-def round_to_nearest_strike(index_name: str, price: float) -> int:
+def round_to_nearest_strike(row: Dict[str, Any]) -> int:
     """
-    Round the given price to the nearest valid strike interval.
+    Round the spot price to the nearest valid strike interval and update row.
     
     Args:
-        index_name: Name of the index (should be validated before calling)
-        price: Price to be rounded (must be positive)
+        row: Dictionary containing 'index_name' and 'spot_price'
         
     Returns:
         Rounded strike price as integer
         
     Raises:
-        ValueError: If price is invalid
+        ValueError: If index_name or spot_price is invalid
     """
     try:
-        # Validate input price
-        if not isinstance(price, (int, float)) or price <= 0:
-            raise ValueError(f"Invalid price: {price}. Must be a positive number")
+        index_name = row.get('index_name')
+        price = row.get('spot_price')
+        
+        # Validate inputs
+        if not index_name:
+            raise ValueError("index_name not found in row")
+        if price is None or not isinstance(price, (int, float)) or price <= 0:
+            raise ValueError(f"Invalid spot_price: {price}. Must be a positive number")
         
         index_upper = index_name.upper()
         
@@ -74,6 +78,10 @@ def round_to_nearest_strike(index_name: str, price: float) -> int:
         # Calculate rounded strike
         rounded_strike = int(round(price / interval) * interval)
         
+        # Update row with strike prices
+        row['straddle_strike'] = rounded_strike
+        row['middle_strike'] = rounded_strike
+        
         # print_info(f"Strike calculation: {price} → {rounded_strike} (interval: {interval})")
         print_success(f"ATM Strike Price: {Fore.GREEN}{rounded_strike}{Style.RESET_ALL}")
         
@@ -86,7 +94,10 @@ def round_to_nearest_strike(index_name: str, price: float) -> int:
         print_warning(f"Error in strike calculation, using default: {e}")
         # Fallback calculation with default interval
         try:
+            price = row.get('spot_price')
             rounded_strike = int(round(price / 100) * 100)
+            row['straddle_strike'] = rounded_strike
+            row['middle_strike'] = rounded_strike
             print_data("Default Strike Price", rounded_strike, Fore.YELLOW)
             return rounded_strike
         except Exception:

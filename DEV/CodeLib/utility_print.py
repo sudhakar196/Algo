@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Dict
 from colorama import Fore, Back, Style, init
 from datetime import datetime
 from tabulate import tabulate
@@ -7,6 +7,9 @@ import os
 
 # Initialize colorama for Windows compatibility
 init(autoreset=True)
+
+# Display width for separators and formatting
+DISPLAY_WIDTH = 150
 
 def clear_terminal():
     """Clear the terminal screen (cross-platform)."""
@@ -20,6 +23,25 @@ def print_info(message: str):
     """Print info message in blue."""
     print(f"{Fore.CYAN}ℹ {message}{Style.RESET_ALL}")
 
+def print_margin_used(row: Dict[str, Any]):
+    """Print margin usage summary using values stored in row."""
+    before_trade = row.get('before_trade', 0)
+    after_trade = row.get('after_trade', 0)
+    trade_lot_size = row.get('trade_lot_size', 0)
+    margin_used = before_trade - after_trade
+    per_lot = (margin_used / trade_lot_size) if trade_lot_size else 0
+
+    print_info(
+        f"Margin Before Trade Start: {print_amount_indian_style(before_trade)}, "
+        f"After Trade Start: {print_amount_indian_style(after_trade)}"
+    )
+    print_info(
+        f"Margin Used for {trade_lot_size}: {print_amount_indian_style(margin_used)}"
+    )
+    print_info(
+        f"Margin Used for 1 lot : {print_amount_indian_style(per_lot)}"
+    )
+
 def print_warning(message: str):
     """Print warning message in yellow."""
     print(f"{Fore.YELLOW}⚠ WARNING: {message}{Style.RESET_ALL}")
@@ -32,6 +54,12 @@ def print_header(message: str):
     """Print header message with background."""
     print(f"{Back.BLUE}{Fore.WHITE} {message} {Style.RESET_ALL}")
 
+def print_header_star(message: str):
+    """Print header message with background."""
+    print_star()
+    print(f"{Back.BLUE}{Fore.WHITE} {message} {Style.RESET_ALL}")
+    print_star()
+    
 def print_highlight(message: str):
     """Print highlighted message in magenta."""
     print(f"{Fore.MAGENTA}★ {message}{Style.RESET_ALL}")
@@ -47,165 +75,63 @@ def print_progress(message: str, elapsed_time: float = None):
     else:
         print(f"{Fore.YELLOW}⏳ {message}...{Style.RESET_ALL}")
 
-def print_strategy(strategy_name: str):
+def print_strategy(row: Dict[str, Any]):
     """Print strategy execution message."""
-    print(f"{Back.MAGENTA}{Fore.WHITE} Executing Strategy : {strategy_name.upper()} {Style.RESET_ALL}")
+    from typing import Dict, Any
+    strategy_num = row.get('strategy_number')
+    strategy_name = row.get('strategy_name')
+    index_name = row.get('index_name')
+    trade_lot_size = row.get('trade_lot_size')
+    straddle_count = row.get('straddle_count')
+    buy_premium = row.get('premium_at')
+    
+    # Construct message based on available fields
+    msg_parts = [f"{strategy_num}", f"{strategy_name}", f"{index_name}", f"Lots : {trade_lot_size}"]
+    if straddle_count:
+        msg_parts.append(f"straddle count: {straddle_count}")
+    if buy_premium:
+        msg_parts.append(f"Buy Premium : {buy_premium}")
+    
+    message = " | ".join(msg_parts)
+    print(f"⏳\t\t {Back.MAGENTA}{Fore.WHITE} Executing Strategy... : {message.upper()} {Style.RESET_ALL}")
 
-def print_line():
-    """Print a separator line."""
-    print(f"{Fore.LIGHTBLUE_EX}{'-'*139}{Style.RESET_ALL}")
-
-def print_star():
-    """Print a separator line."""
-    print(f"{Fore.LIGHTBLUE_EX}{'*'*139}{Style.RESET_ALL}")
+def print_closed_strategy(strategy_name: str):
+    """Print closed strategy message."""
+    print(f"⏳\t\t {Back.MAGENTA}{Fore.WHITE} Closing Strategy... : {strategy_name.upper()} {Style.RESET_ALL}")
 
 def print_space():
     """Print an empty line for spacing."""
     print()
-
-def print_strategies(strategies):
-    """
-    Displays a formatted table of active strategies in compact format.
-    """
-    columns = [
-        'strategy_number',
-        'index_name',
-        'trade_lot_size',
-        'strategy_name',
-        'premium_at',
-        'trade_stop_loss',
-        'trade_start_time',
-        'trade_end_time',
-    ]
     
-    # Shortened display headers
-    display_headers = [
-        'Stg#',
-        'Index',
-        'Lot',
-        'Strategy',
-        'Premium@',
-        'SL',
-        'Start Time',
-        'End Time',
-    ]
-    
-    lt_values = [
-        [row.get(col, '') for col in columns]
-        for row in strategies
-    ]
-    
-    print(Fore.CYAN + "\n" + "="*120 + Style.RESET_ALL)
-    
-    # Print header in green
-    header_str = "  ".join(f"{h:^20}" for h in display_headers)
-    print(Fore.LIGHTGREEN_EX + header_str + Style.RESET_ALL)
-    
-    # Print data rows in white
-    if lt_values:
-        for row in lt_values:
-            row_str = "  ".join(f"{str(v):^20}" for v in row)
-            print(Fore.WHITE + row_str + Style.RESET_ALL)
-    
-    print(Fore.CYAN + "="*120 + Style.RESET_ALL)
-
-
-def print_strategy(strategy_name: str):
-    """Print strategy execution message."""
-    print(f"{Back.MAGENTA}{Fore.WHITE} Executing Strategy : {strategy_name.upper()} {Style.RESET_ALL}")
-
 def print_line():
     """Print a separator line."""
-    print(f"{Fore.LIGHTBLUE_EX}{'-'*139}{Style.RESET_ALL}")
+    print(f"{Fore.LIGHTBLUE_EX}{'-'*DISPLAY_WIDTH}{Style.RESET_ALL}")
+
+def print_line_space():
+    """Print a separator line."""
+    print(f"{Fore.LIGHTBLUE_EX}{'-'*DISPLAY_WIDTH}{Style.RESET_ALL}")
+    print()
 
 def print_star():
     """Print a separator line."""
-    print(f"{Fore.LIGHTBLUE_EX}{'*'*139}{Style.RESET_ALL}")
+    print(f"{Fore.LIGHTBLUE_EX}{'*'*DISPLAY_WIDTH}{Style.RESET_ALL}")
 
-def print_space():
-    """Print an empty line for spacing."""
-    print()
 
-def print_closed_strategies(strategies):
+
+def print_mw(text: str):
+    print(f"⏳\t\t {Back.MAGENTA}{Fore.WHITE} {text} {Style.RESET_ALL}")
+
+
+def print_table(strategies: list, columns: list, display_headers: list, title: str = None):
     """
-    Displays a formatted table of active strategies in compact format.
+    Generic table printing function that handles formatting and display for any table.
+    
+    Args:
+        strategies: List of dictionaries with strategy/trade data
+        columns: List of column keys to extract from each row
+        display_headers: List of display header names (must match columns length)
+        title: Optional title to display above the table
     """
-    columns = [
-        'strategy_number',
-        'index_name',
-        'trade_lot_size',
-        'strategy_name',
-        'premium_at',
-        'trade_stop_loss',
-        'trade_start_time',
-        'trade_end_time',
-        'pnl_total'
-    ]
-    
-    # Shortened display headers
-    display_headers = [
-        'Stg#',
-        'Index',
-        'Lot',
-        'Strategy',
-        'Premium@',
-        'SL',
-        'Start Time',
-        'End Time',
-        'Total PnL'
-    ]
-    
-    lt_values = [
-        [row.get(col, '') for col in columns]
-        for row in strategies
-    ]
-    
-    print(Fore.CYAN + "\n" + "="*120 + Style.RESET_ALL)
-    
-    # Print header in green
-    header_str = "  ".join(f"{h:^20}" for h in display_headers)
-    print(Fore.LIGHTGREEN_EX + header_str + Style.RESET_ALL)
-    
-    # Print data rows in white
-    if lt_values:
-        for row in lt_values:
-            row_str = "  ".join(f"{str(v):^20}" for v in row)
-            print(Fore.WHITE + row_str + Style.RESET_ALL)
-    
-    print(Fore.CYAN + "="*120 + Style.RESET_ALL)
-
-def print_strategies(strategies):
-    """
-    Displays a compact table of active strategies that fits the terminal width.
-    Truncates long values and centers columns; header is green, rows are white.
-    """
-    columns = [
-        'strategy_number',
-        'index_name',
-        'trade_lot_size',
-        'strategy_name',
-        'staddle_sell_number',
-        'straddle_shift_gap',
-        'premium_at',
-        'trade_stop_loss',
-        'trade_start_time',
-        'trade_end_time',
-    ]
-
-    # Shortened display headers
-    display_headers = [
-        'Stg#',
-        'Index',
-        'Lot',
-        'Strategy',
-        'No of Straddle',
-        'Shift Gap',
-        'Premium',
-        'SL',
-        'Start',
-        'End',
-    ]
-
     # Prepare string matrix
     lt_values = [
         [str(row.get(col, '')) for col in columns]
@@ -231,7 +157,6 @@ def print_strategies(strategies):
     total_width = sum(widths) + gap * (len(widths) - 1)
     max_allowed = max(40, term_width - 4)
     while total_width > max_allowed:
-        # reduce the widest column (but not below its min_width)
         idx = max(range(len(widths)), key=lambda j: widths[j] - min_widths[j])
         if widths[idx] > min_widths[idx]:
             widths[idx] -= 1
@@ -239,8 +164,12 @@ def print_strategies(strategies):
         else:
             break
 
+    # Print title if provided
+    if title:
+        print(Fore.LIGHTCYAN_EX + title + Style.RESET_ALL)
+
     # Print top border
-    print(Fore.CYAN + "\n" + "=" * min(term_width, max_allowed) + Style.RESET_ALL)
+    print(Fore.CYAN + "\n" + "="*  min(term_width, max_allowed, DISPLAY_WIDTH) + Style.RESET_ALL)
 
     # Print header row (green)
     header_parts = [f"{display_headers[i]:^{widths[i]}}" for i in range(len(display_headers))]
@@ -248,25 +177,130 @@ def print_strategies(strategies):
     print(Fore.LIGHTGREEN_EX + header_line + Style.RESET_ALL)
 
     # Print separator under header
-    print(Fore.CYAN + "-" * min(term_width, max_allowed) + Style.RESET_ALL)
+    print(Fore.CYAN + "-"*  min(term_width, max_allowed, DISPLAY_WIDTH) + Style.RESET_ALL)
 
     # Print data rows (white), truncating when needed
-    for row in lt_values:
+    for row_idx, row in enumerate(strategies):
         parts = []
-        for i, v in enumerate(row):
-            if len(v) > widths[i]:
-                v = v[: max(0, widths[i] - 1)] + "…"
-            parts.append(f"{v:^{widths[i]}}")
+        for col_idx, col_name in enumerate(columns):
+            if col_name == 'pnl_total':
+                # Format pnl_total with color and Indian-style formatting
+                try:
+                    pnl_value = float(row.get(col_name, 0))
+                    formatted_value = print_amount_indian_style(pnl_value)
+                    colored_value = print_pnl_amount(pnl_value).replace('\x1b[', '').replace('m', '')
+                    # Extract the numeric part from colored_value and use the formatted Indian style
+                    if pnl_value > 0:
+                        v = f"{Fore.GREEN}+{formatted_value}{Style.RESET_ALL}"
+                    elif pnl_value < 0:
+                        v = f"{Fore.RED}{formatted_value}{Style.RESET_ALL}"
+                    else:
+                        v = f"{Fore.WHITE}{formatted_value}{Style.RESET_ALL}"
+                except (ValueError, TypeError):
+                    v = str(row.get(col_name, ''))
+            else:
+                v = str(row.get(col_name, ''))
+            
+            # Strip ANSI codes for length calculation
+            v_stripped = v.replace('\x1b[', '').replace('m', '')
+            for fg_code in [Fore.GREEN, Fore.RED, Fore.WHITE, Style.RESET_ALL]:
+                v_stripped = v_stripped.replace(fg_code, '')
+            
+            if len(v_stripped) > widths[col_idx]:
+                v_stripped = v_stripped[: max(0, widths[col_idx] - 1)] + "…"
+            
+            # Center padding
+            padding = widths[col_idx] - len(v_stripped)
+            left_pad = padding // 2
+            right_pad = padding - left_pad
+            
+            if '\x1b[' in v:  # Has color codes
+                parts.append(f"{' ' * left_pad}{v}{' ' * right_pad}")
+            else:
+                parts.append(f"{v_stripped:^{widths[col_idx]}}")
+        
         print(Fore.WHITE + " | ".join(parts) + Style.RESET_ALL)
 
     # Print bottom border
-    print(Fore.CYAN + "=" * min(term_width, max_allowed) + Style.RESET_ALL)
+    print(Fore.CYAN + "="*  min(term_width, max_allowed, DISPLAY_WIDTH) + Style.RESET_ALL)
+
+
+def print_closed_strategies(strategies):
+    """
+    Displays a formatted table of closed strategies.
+    """
+    columns = [
+        'strategy_number',
+        'index_name',
+        'trade_lot_size',
+        'strategy_name',
+        'staddle_sell_number',
+        'straddle_shift_gap',
+        'premium_at',
+        'trade_stop_loss',
+        'trade_start_time',
+        'trade_end_time',
+        'pnl_total'
+    ]
+    
+    display_headers = [
+        'Stg#',
+        'Index',
+        'Lots',
+        'Strategy',
+        'Straddles',
+        'Straddle Gap',
+        'Premium@',
+        'SL%',
+        'Start Time',
+        'End Time',
+        'PnL'
+    ]
+    
+    print_table(strategies, columns, display_headers)
+
+def print_strategies(strategies):
+    """
+    Displays a compact table of active strategies that fits the terminal width.
+    """
+    columns = [
+        'strategy_number',
+        'index_name',
+        'trade_lot_size',
+        'strategy_name',
+        'staddle_sell_number',
+        'straddle_shift_gap',
+        'premium_at',
+        'trade_stop_loss',
+        'trade_start_time',
+        'trade_end_time',
+        'pnl_total'
+    ]
+
+    display_headers = [
+        'Stg#',
+        'Index',
+        'Lot',
+        'Strategy',
+        'Straddles',
+        'Straddle Gap',
+        'Premium@',
+        'SL%',
+        'Start',
+        'End',
+        'PnL'
+    ]
+
+    print_table(strategies, columns, display_headers)
 
 def print_closed_trades(closed_strategies):
     """
     Displays a message and a formatted table of closed strategies.
     """
-    print(Fore.LIGHTCYAN_EX + "\n[All strategies closed. Displaying closed trades:]" + Style.RESET_ALL)
+    print_space()
+    print_line()
+
+    print(f"⏳\t\t {Back.MAGENTA}{Fore.WHITE} Displaying Closed Strategy... : {len(closed_strategies)} Closed {Style.RESET_ALL}")
     # now_str = datetime.now().strftime('%H:%M:%S')
     # print(Fore.LIGHTCYAN_EX + f"\n[Closed Trades Table Display at {now_str}]" + Style.RESET_ALL)
     print_closed_strategies(closed_strategies)
@@ -301,6 +335,32 @@ def print_pnl_amount(pnl_value: float) -> str:
             return f"{Fore.WHITE}{pnl_value:.2f}{Style.RESET_ALL}"
     except Exception:
         return f"{Fore.WHITE}0.00{Style.RESET_ALL}"
+
+def format_pnl_indian_style(pnl_value: float) -> str:
+    """
+    Format PnL value with appropriate color and Indian-style formatting.
+    Combines print_amount_indian_style with color coding based on profit/loss.
+    
+    Args:
+        pnl_value: PnL amount to format
+        
+    Returns:
+        Formatted string with color codes and Indian style (CR, Laks, K)
+        
+    Examples:
+        format_pnl_indian_style(22055275) -> Green colored "2.2 CR"
+        format_pnl_indian_style(-8981139) -> Red colored "-89.81 Laks"
+    """
+    try:
+        formatted = print_amount_indian_style(pnl_value)
+        if pnl_value > 0:
+            return f"{Fore.GREEN}+{formatted}{Style.RESET_ALL}"
+        elif pnl_value < 0:
+            return f"{Fore.RED}{formatted}{Style.RESET_ALL}"
+        else:
+            return f"{Fore.WHITE}{formatted}{Style.RESET_ALL}"
+    except Exception:
+        return f"{Fore.WHITE}0{Style.RESET_ALL}"
     
 def print_amount_indian_style(amount):
     """

@@ -148,8 +148,9 @@ def create_clean_dataframe(enriched_items: List[Dict]) -> pd.DataFrame:
     
     return df
 
-def fetch_option_chain(api, row: Dict[str, Any]) -> pd.DataFrame:
+def fetch_option_chain(row: Dict[str, Any]) -> pd.DataFrame:
 
+    api = row.get('api')
     print_progress("Option chain fetching...")
     
     start_time = time.time()
@@ -310,7 +311,7 @@ def display_all_options(ce_df: pd.DataFrame, pe_df: pd.DataFrame):
 # BACKWARD COMPATIBILITY
 # ============================================================================
 
-def update_option_chain(api, row: Dict[str, Any]) -> bool:
+def update_option_chain(row: Dict[str, Any]) -> bool:
     """
     Legacy wrapper function for backward compatibility.
     
@@ -322,7 +323,7 @@ def update_option_chain(api, row: Dict[str, Any]) -> bool:
         True if data was successfully fetched, False otherwise
     """
     try:
-        df = fetch_option_chain(api, row)
+        df = fetch_option_chain(row)
         row['option_chain_df'] = df  # Store DataFrame for advanced users
         return not df.empty
     except Exception as e:

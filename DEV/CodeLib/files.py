@@ -1,8 +1,8 @@
-import os, time, yaml
+import os, time, yaml, sys
 import datetime
 from colorama import Fore, Style
 
-from .utility_print import print_error, print_line, print_progress, print_star, print_success, print_strategies
+from .utility_print import print_error, print_line, print_line_space, print_progress, print_space, print_star, print_success, print_strategies
 from .strategy_defaults import add_default_components
 
 def read_yaml_file(file_path):
@@ -45,13 +45,27 @@ def read_session_file(base_dir, filename='set_session.yml'):
 def set_api_session(api):
     """
     Sets the API session using credentials from the session YAML file.
+    Looks for set_session.yml in the calling program's directory.
     Must be called first in the main program to authenticate the API client.
     """
     start_time = time.time()
     try:
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        base_dir = os.path.dirname(base_dir)
-        session_data = read_session_file(base_dir)
+        # Get the calling program's directory
+        caller_dir = None
+        try:
+            caller_script = sys.argv[0] if len(sys.argv) > 0 else ''
+            caller_dir = os.path.dirname(os.path.abspath(caller_script)) if caller_script else None
+        except Exception:
+            caller_dir = None
+        
+        if caller_dir is None:
+            raise FileNotFoundError("Could not determine calling program's directory")
+        
+        cred_file = os.path.join(caller_dir, '0Login', 'set_session.yml')
+        if not os.path.exists(cred_file):
+            raise FileNotFoundError(f"File not found: {cred_file}")
+        
+        session_data = read_yaml_file(cred_file)
         api.set_session(
             userid=session_data['userid'],
             password=session_data['password'],
@@ -62,18 +76,29 @@ def set_api_session(api):
     finally:
         end_time = time.time()
         print_progress(f"Time taken for set_api_session", end_time - start_time)
+        print_line_space()
         
 
-def load_strategies():
+def load_strategies(api):
     """
     Loads trading strategies from 0_Strategies.yml, filters out inactive ones, and adds default components.
+    Looks for 0_Strategies.yml in the calling program's directory.
     Must be called after setting the API session in the main program.
     Returns a list of active strategies with default components added.
     """
     
-    # Use parent directory of CodeLib for strategies file
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    parent_dir = os.path.dirname(base_dir)
+    # Get the calling program's directory
+    caller_dir = None
+    try:
+        caller_script = sys.argv[0] if len(sys.argv) > 0 else ''
+        caller_dir = os.path.dirname(os.path.abspath(caller_script)) if caller_script else None
+    except Exception:
+        caller_dir = None
+    
+    if caller_dir is None:
+        raise FileNotFoundError("Could not determine calling program's directory")
+    
+    parent_dir = caller_dir
     
     try:
         strategies = read_strategies_file(parent_dir)
@@ -92,7 +117,7 @@ def load_strategies():
         
         for strategy in strategies:
             strategy_number = strategy.get('strategy_number')
-            
+            strategy['api'] = api 
             # Check for duplicate strategy numbers
             if strategy_number in seen_strategy_numbers:
                 print(Fore.RED + f"Duplicate strategy_number found: {strategy_number}. Program will exit." + Style.RESET_ALL)
@@ -116,16 +141,27 @@ def load_strategies():
         print(Fore.RED + f"Error loading strategies: {e}" + Style.RESET_ALL)
         return []
 
-def try_add_strategies(strategies):
+def try_add_strategies(api,strategies):
     """
     Processes strategy modifications based on 0_Strategies_add.yml instructions.
     Supports adding (A), replicating (R), closing (C), or deleting (D) strategies.
+    Looks for 0_Strategies_add.yml in the calling program's directory.
     Must be called after loading strategies to update the strategies list.
     The 0_Strategies_add.yml file will be deleted after successful processing.
     """
     
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    parent_dir = os.path.dirname(base_dir)
+    # Get the calling program's directory
+    caller_dir = None
+    try:
+        caller_script = sys.argv[0] if len(sys.argv) > 0 else ''
+        caller_dir = os.path.dirname(os.path.abspath(caller_script)) if caller_script else None
+    except Exception:
+        caller_dir = None
+    
+    if caller_dir is None:
+        raise FileNotFoundError("Could not determine calling program's directory")
+    
+    parent_dir = caller_dir
     add_file_path = os.path.join(parent_dir, '0_Strategies_add.yml')
     try:
         add_strategies = read_add_strategies_file(parent_dir)
@@ -136,6 +172,7 @@ def try_add_strategies(strategies):
         add_numbers = set()
         for strategy in add_strategies:
             strategy_number = strategy.get('strategy_number')
+            strategy['api'] = api  # Attach API object to each strategy in add_strategies
             if strategy_number in add_numbers:
                 print(Fore.RED + f"Duplicate strategy_number found within 0_Strategies_add.yml: {strategy_number}. Please fix the file. Skipping add." + Style.RESET_ALL)
                 return

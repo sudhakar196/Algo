@@ -31,10 +31,11 @@ from .constants import (
     TRADING_STRATEGIES,
     SPOT_EXCHANGES,
     FNO_EXCHANGES,
+    FREEZE_QUANTITIES
 )
 
 
-def _validate_trade_parameters(row: Dict[str, Any]) -> None:
+def validate_trade_parameters(row: Dict[str, Any]) -> None:
     """
     Validate required trading parameters.
     
@@ -62,66 +63,71 @@ def _validate_trade_parameters(row: Dict[str, Any]) -> None:
         supported = ", ".join(TRADING_STRATEGIES.keys())
         raise ValueError(f"Unsupported strategy: {row['strategy_name']}. Supported: {supported}")
     
-    # Validate option type if provided
-    if 'option_type' in row and row['option_type'] not in ['CE', 'PE']:
-        raise ValueError(f"Invalid option_type: {row['option_type']}. Must be 'CE' or 'PE'")
-    
     # Validate lot size
     if not isinstance(row['trade_lot_size'], (int, float)) or row['trade_lot_size'] <= 0:
         raise ValueError(f"Invalid trade_lot_size: {row['trade_lot_size']}. Must be positive")
 
+def initialize_trade_parameters(row: Dict[str, Any]) -> Dict[str, int]:
 
-def _calculate_trade_quantities(trade_lot_size: int, lot_size: int, freeze_quantity: int) -> Dict[str, int]:
+    straddle_count = row.get('staddle_sell_number', 1)
+    row['straddle_count'] = straddle_count
+
+    fetch_spot_price(row)
+    round_to_nearest_strike(row)
+    fetch_lot_size_info(row)
+    calculate_trade_quantities(row)
+    fetch_option_chain(row)
+
+
+def calculate_trade_quantities(row: Dict[str, Any]) -> Dict[str, int]:
     """
     Calculate trading quantities based on lot size and freeze limits.
     
     Args:
-        trade_lot_size: Number of lots to trade
-        lot_size: Size of one lot  
-        freeze_quantity: Maximum quantity before freeze
+        row: Dictionary containing:
+            - trade_lot_size: Number of lots to trade
+            - lot_size: Size of one lot  
+            - freeze_quantity: Maximum quantity before freeze
         
     Returns:
-        Dictionary with calculated quantities
+        Dictionary with calculated quantities (also updates row in-place)
     """
-    return {
+    trade_lot_size = row.get('trade_lot_size', 1)
+    lot_size = row.get('lot_size', 0)
+    freeze_quantity = row.get('freeze_quantity', 0)
+    
+    quantities = {
         'total_quantity': trade_lot_size * lot_size,
         'onelot_quantity': lot_size,
         'split_quantity': freeze_quantity
     }
+    # Update row with quantities and lot information
+    row.update(quantities)
+    row.update({
+        'chain_token': row.get('symbol'),
+        'exchange_fno': row.get('exchange'),
+        'close_today': row.get('close_today')
+    })
+    return quantities
 
 
+def fetch_lot_size_info(row: Dict[str, Any]) -> Dict[str, Any]:
 
-
-
-# ============================================================================
-# MARKET DATA FUNCTIONS  
-# ============================================================================
-
-def fetch_lot_size_info(api, index_name: str, straddle_strike: int, option_type: str) -> Dict[str, Any]:
-    """
-    Fetch lot size and related information for options trading.
-    
-    Args:
-        api: Trading API instance with searchscrip and get_security_info methods
-        index_name: Name of the index (validated before calling)
-        straddle_strike: Straddle strike price for the option
-        option_type: Option type ('CE' or 'PE')
-        
-    Returns:
-        Dictionary containing:
-            - lot_size: Number of units per lot
-            - freeze_quantity: Maximum quantity allowed before freeze
-            - symbol: Trading symbol
-            - exchange: Exchange name
-            
-    Raises:
-        ValueError: If parameters are invalid
-        Exception: If API calls fail or data is unavailable
-    """
-    # print_progress("Fetching lot size information")
     start_time = time.time()
     
     try:
+        api = row.get('api')
+        index_name = row.get('index_name')
+        straddle_strike = row.get('straddle_strike')
+        option_type = 'CE'
+        
+        if not api:
+            raise ValueError("API instance missing in row['api']")
+        if not index_name:
+            raise ValueError("Index name missing in row['index_name']")
+        if not straddle_strike:
+            raise ValueError("Straddle strike missing in row['straddle_strike']")
+        
         # Validate parameters
         if not isinstance(straddle_strike, (int, float)) or straddle_strike <= 0:
             raise ValueError(f"Invalid straddle_strike: {straddle_strike}")
@@ -170,6 +176,12 @@ def fetch_lot_size_info(api, index_name: str, straddle_strike: int, option_type:
         try:
             lot_size = int(float(security_info.get('ls', 0)))
             freeze_quantity = int(float(security_info.get('frzqty', 0)))
+            
+            # Use FREEZE_QUANTITIES fallback if freeze_quantity is not found or is 0
+            if freeze_quantity <= 0:
+                freeze_quantity = FREEZE_QUANTITIES.get(index_upper)
+                print_info(f"Using fallback freeze quantity: {freeze_quantity} for {index_name}")
+            
             expiry_date = security_info.get('exd')
             current_date = time.strftime("%d-%b-%Y")
             if expiry_date and expiry_date != current_date:
@@ -194,13 +206,16 @@ def fetch_lot_size_info(api, index_name: str, straddle_strike: int, option_type:
         # print_data("Maximum lots per order", int(maximum_lots_per_order), Fore.MAGENTA)
         # print_progress("Lot size info fetched", elapsed_time)
         
-        return {
+        lot_info = {
             'lot_size': lot_size,
             'freeze_quantity': freeze_quantity,
             'symbol': symbol,
             'exchange': exchange,
             'close_today': close_today
         }
+        # Update row with lot information
+        row.update(lot_info)
+        return lot_info
         
     except ValueError:
         raise
@@ -209,7 +224,7 @@ def fetch_lot_size_info(api, index_name: str, straddle_strike: int, option_type:
         raise
 
 
-def update_spot_price(api, row: Dict[str, Any]) -> Optional[int]:
+def update_spot_price(row: Dict[str, Any]) -> Optional[int]:
     """
     Legacy function - use fetch_spot_price instead.
     
@@ -226,17 +241,15 @@ def update_spot_price(api, row: Dict[str, Any]) -> Optional[int]:
     print_warning("DEPRECATED: update_spot_price - use fetch_spot_price instead")
     
     try:
-        index_name = row.get('index_name', 'NIFTY')
-        spot = fetch_spot_price(api, index_name)
-        row['spot_price'] = spot
-        row['exchange'] = SPOT_EXCHANGES[index_name.upper()]
+        # fetch_spot_price now accepts the `row` dict and updates it
+        spot = fetch_spot_price(row)
         return spot
     except Exception as e:
         print_error(f"Legacy function update_spot_price failed: {e}")
         return None
 
 
-def update_lot_size(api, row: Dict[str, Any]) -> bool:
+def update_lot_size(row: Dict[str, Any]) -> bool:
     """
     Legacy function - use fetch_lot_size_info instead.
     
@@ -253,6 +266,7 @@ def update_lot_size(api, row: Dict[str, Any]) -> bool:
     print_warning("DEPRECATED: update_lot_size - use fetch_lot_size_info instead")
     
     try:
+        api = row.get('api')
         index_name = row.get('index_name', 'NIFTY')
         spot_price = row.get('spot_price', 0)
         option_type = row.get('option_type', 'CE')
@@ -261,23 +275,12 @@ def update_lot_size(api, row: Dict[str, Any]) -> bool:
             print_error("Invalid spot price for lot size calculation")
             return False
         
-        straddle_strike = round_to_nearest_strike(index_name, spot_price)
-        row['straddle_strike'] = straddle_strike
+        round_to_nearest_strike(row)
         
-        lot_info = fetch_lot_size_info(api, index_name, straddle_strike, option_type)
+        lot_info = fetch_lot_size_info(row)
         
-        # Calculate quantities
-        trade_lot_size = row.get('trade_lot_size', 1)
-        quantities = _calculate_trade_quantities(trade_lot_size, lot_info['lot_size'], lot_info['freeze_quantity'])
-        
-        row.update({
-            'onelot_quantity': quantities['onelot_quantity'],
-            'split_quantity': quantities['split_quantity'],
-            'total_quantity': quantities['total_quantity'],
-            'chain_token': lot_info['symbol'],
-            'exchange_fno': lot_info['exchange'],
-            'close_today' : lot_info['close_today']
-        })
+        # Calculate quantities (now accepts `row` and updates it)
+        calculate_trade_quantities(row)
         
         return True
         
